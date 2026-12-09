@@ -20,6 +20,7 @@ next developer picking the project up.
 | Finance | Expenses with GST, bank accounts, cash book, summary (fees, expenses, net income, outstanding, GST payable, cash/bank), branch scoping |
 | Franchise | Head-office franchise profiles per branch, royalty percentage, agreement dates, royalty settlements, franchise summary and report |
 | Reports | 19 report definitions (admissions, enquiries, fees, pending fees, attendance, staff attendance, course completion, exams, placement, revenue + expense, GST, P&L, balance sheet, franchise) |
+| Legacy data archive | Branch-scoped CSV/XLS/XLSX imports for student and enquiry exports, with searchable, read-only rows, record details, and CSV export; source columns are preserved without changing live CRM records |
 | Online admissions | Public apply/track page, private document upload with per-application token, admin review workspace, branch-scoped list/stats, manual or optional Razorpay registration-fee collection, GST invoice/receipt, one-step approval that creates the student, roll number, enrollment and course fee plan. Write actions are role-gated: staff/counsellors can review and approve, staff/branch admins can record payments, and only super/branch admins can reject or override an unpaid fee |
 
 ## Role points of view

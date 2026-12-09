@@ -2454,6 +2454,51 @@ a.secondary-button {
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
   }
+
+  .success-message { margin-bottom: 16px; padding: 11px 14px; border: 1px solid #ccebdc; background: #effaf4; color: #238c61; font-size: 14px; }
+  .archive-upload-panel { margin-bottom: 18px; }
+  .archive-upload-form { display: grid; grid-template-columns: minmax(150px, .7fr) minmax(180px, 1fr) minmax(240px, 1.5fr) auto; align-items: end; gap: 16px; padding: 20px; }
+  .archive-upload-form .field { margin: 0; }
+  .archive-upload-form .field label { display: block; margin-bottom: 7px; color: #43546a; font-size: 13px; font-weight: 600; }
+  .archive-upload-form select, .archive-upload-form input[type="file"] { width: 100%; min-height: 44px; padding: 10px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--navy); }
+  .archive-upload-form input[type="file"] { padding: 7px; }
+  .archive-upload-form .field-hint { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+  .archive-layout { display: grid; grid-template-columns: minmax(260px, .8fr) minmax(0, 2fr); gap: 18px; align-items: start; }
+  .archive-list-heading, .archive-record-heading { gap: 12px; }
+  .archive-list-heading h2, .archive-record-heading h2 { max-width: 430px; overflow: hidden; color: var(--navy); font-size: 17px; text-overflow: ellipsis; white-space: nowrap; }
+  .archive-filter { max-width: 130px; padding: 9px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: #5d6f84; }
+  .archive-import-list { max-height: 560px; overflow: auto; }
+  .archive-import-item { display: flex; width: 100%; gap: 11px; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--line); background: white; text-align: left; cursor: pointer; }
+  .archive-import-item:hover, .archive-import-item.selected { background: #f3f7ff; }
+  .archive-import-icon { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 9px; background: #eaf1ff; color: var(--blue); }
+  .archive-import-copy { min-width: 0; }
+  .archive-import-copy strong, .archive-import-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .archive-import-copy strong { color: #32465f; font-size: 13px; }
+  .archive-import-copy small { margin-top: 4px; color: var(--muted); font-size: 11px; }
+  .archive-record-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; }
+  .archive-record-toolbar .search-box { width: min(100%, 340px); }
+  .archive-record-table { min-width: 620px; table-layout: auto; }
+  .archive-cell { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .archive-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; color: var(--muted); font-size: 13px; }
+  .archive-pagination div { display: flex; gap: 8px; }
+  .archive-pagination .secondary-button { padding: 8px 11px; }
+  .archive-detail-modal { max-height: 85vh; overflow: auto; }
+  .archive-detail-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; margin: 0; }
+  .archive-detail-list div { min-width: 0; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .archive-detail-list dt { margin-bottom: 5px; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .archive-detail-list dd { margin: 0; color: var(--navy); font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+  @media (max-width: 1000px) {
+    .archive-upload-form { grid-template-columns: 1fr 1fr; }
+    .archive-layout { grid-template-columns: 1fr; }
+    .archive-import-list { max-height: 250px; }
+  }
+  @media (max-width: 600px) {
+    .archive-upload-form { grid-template-columns: 1fr; }
+    .archive-upload-form > .primary-button { width: 100%; }
+    .archive-pagination { align-items: start; flex-direction: column; }
+    .archive-detail-list { grid-template-columns: 1fr; }
+  }
+
   body.invoice-print .sidebar,
   body.invoice-print .topbar,
   body.invoice-print .page-heading,

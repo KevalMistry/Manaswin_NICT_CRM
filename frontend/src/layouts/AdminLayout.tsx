@@ -22,6 +22,7 @@ const navigation: NavItem[] = [
   { label: 'Enrollments', path: '/enrollments', icon: '↗', moduleKey: 'enrollments' },
   { label: 'Admissions', path: '/admissions', icon: '▤', allowedRoles: ['Super Admin', 'Branch Admin', 'Staff', 'Counsellor'] },
   { label: 'Enquiries', path: '/enquiries', icon: '☎', moduleKey: 'enquiries' },
+  { label: 'Data Archive', path: '/data-archive', icon: '▤', allowedRoles: ['Super Admin', 'Branch Admin', 'Staff', 'Counsellor'] },
   { label: 'Fees', path: '/fees', icon: '₹', moduleKey: 'fees' },
   { label: 'Attendance', path: '/attendance', icon: '✓', moduleKey: 'attendance' },
   { label: 'Examinations', path: '/examinations', icon: '▤', moduleKey: 'examinations' },

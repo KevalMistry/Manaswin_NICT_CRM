@@ -13,6 +13,7 @@ const CoursesPage = lazy(() => import('./pages/CoursesPage'))
 const StaffPage = lazy(() => import('./pages/StaffPage'))
 const EnrollmentsPage = lazy(() => import('./pages/EnrollmentsPage'))
 const EnquiriesPage = lazy(() => import('./pages/EnquiriesPage'))
+const DataArchivePage = lazy(() => import('./pages/DataArchivePage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
 const FeesPage = lazy(() => import('./pages/FeesPage'))
@@ -95,6 +96,10 @@ function App() {
 
             <Route element={<ProtectedRoute requiredModule="enquiries" />}>
               <Route path="/enquiries" element={<EnquiriesPage />} />
+            </Route>
+
+            <Route element={<ProtectedRoute allowedRoles={['Super Admin', 'Branch Admin', 'Staff', 'Counsellor']} />}>
+              <Route path="/data-archive" element={<DataArchivePage />} />
             </Route>
 
             <Route element={<ProtectedRoute requiredModule="fees" />}>

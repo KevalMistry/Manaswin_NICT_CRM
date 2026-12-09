@@ -9,6 +9,7 @@ from app.models.batch import Batch
 from app.models.branch import Branch
 from app.models.certificate import Certificate
 from app.models.course import Course
+from app.models.data_archive import DataArchiveImport, DataArchiveRecord
 from app.models.enrollment import Enrollment
 from app.models.enquiry import Enquiry
 from app.models.examination import ExamMark, ExamSubject, Examination
@@ -58,7 +59,7 @@ from app.models.permission import RoleModulePermission
 
 __all__ = [
     "AdmissionApplication", "AdmissionDocument", "AdmissionPayment",
-    "Attendance", "AttendanceSession", "AuditLog", "Batch", "Branch", "Certificate", "Course", "Enrollment", "Enquiry", "ExamMark",
+    "Attendance", "AttendanceSession", "AuditLog", "Batch", "Branch", "Certificate", "Course", "DataArchiveImport", "DataArchiveRecord", "Enrollment", "Enquiry", "ExamMark",
     "ExamSubject", "Examination", "EmailTemplate", "FeeInstallment", "FeePlan", "Payment", "PaymentClaim",
     "BankAccount", "Expense", "FranchiseProfile", "RoyaltyPayment",
     "Assignment", "AssignmentSubmission", "CourseModule", "Lesson", "LessonProgress",

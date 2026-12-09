@@ -37,6 +37,7 @@ from app.api.admissions import public_router as public_admissions_router
 from app.api.admissions import router as admissions_router
 from app.api.email_templates import router as email_templates_router
 from app.api.media import router as media_router
+from app.api.data_archive import router as data_archive_router
 from app.services.email_templates import ensure_email_templates_seeded
 
 
@@ -120,6 +121,7 @@ app.include_router(admissions_router)
 app.include_router(public_admissions_router)
 app.include_router(email_templates_router)
 app.include_router(media_router)
+app.include_router(data_archive_router)
 
 @app.get("/")
 async def root():

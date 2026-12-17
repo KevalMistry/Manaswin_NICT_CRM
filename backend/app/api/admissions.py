@@ -313,12 +313,12 @@ def _generate_application_code(db: DatabaseSession) -> str:
 
 
 def _generate_student_code(db: DatabaseSession) -> str:
-    year = datetime.now().year
-    for _ in range(8):
-        candidate = f"STU-{year}-{uuid4().hex[:8].upper()}"
-        if db.scalar(select(Student.id).where(Student.student_code == candidate)) is None:
-            return candidate
-    raise HTTPException(status_code=503, detail="Could not generate a unique student ID")
+    from app.services.student_codes import generate_student_code
+
+    try:
+        return generate_student_code(db)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 def _generate_roll_number(db: DatabaseSession, branch: Branch) -> str:
@@ -332,16 +332,12 @@ def _generate_roll_number(db: DatabaseSession, branch: Branch) -> str:
 
 
 def _generate_enrollment_code(db: DatabaseSession) -> str:
-    year = datetime.now().year
-    for _ in range(8):
-        candidate = f"ENR-{year}-{uuid4().hex[:8].upper()}"
-        if db.scalar(
-            select(Enrollment.id).where(Enrollment.enrollment_code == candidate)
-        ) is None:
-            return candidate
-    raise HTTPException(
-        status_code=503, detail="Could not generate a unique enrollment code"
-    )
+    from app.services.enrollment_codes import generate_enrollment_code
+
+    try:
+        return generate_enrollment_code(db)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 def _generate_invoice_number(db: DatabaseSession) -> str:

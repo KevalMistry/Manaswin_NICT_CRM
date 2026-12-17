@@ -791,8 +791,8 @@ def get_certificate_document(
             branch_email=branch.email,
             certificate_title=branch.certificate_title,
             marksheet_title=branch.marksheet_title,
-            primary_color=branch.certificate_primary_color,
-            accent_color=branch.certificate_accent_color,
+            primary_color=CERTIFICATE_PRIMARY_COLOR,
+            accent_color=CERTIFICATE_ACCENT_COLOR,
             html_template=(
                 branch.certificate_template
                 if certificate.document_type == "certificate"

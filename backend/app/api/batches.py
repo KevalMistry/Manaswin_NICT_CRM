@@ -145,6 +145,27 @@ def update_batch(
     return batch
 
 
+@router.delete("/{batch_id}/permanent", dependencies=[Depends(BatchesWrite)])
+def delete_batch_permanently_endpoint(
+    batch_id: int,
+    db: DatabaseSession,
+    current_user: User = Depends(require_roles("Super Admin", "Branch Admin")),
+) -> dict[str, str]:
+    from app.services.deletes import delete_batch_permanently
+
+    batch = db.get(Batch, batch_id)
+    if batch is None:
+        raise HTTPException(status_code=404, detail="Batch not found")
+    check_branch_access(current_user, batch.branch_id)
+    try:
+        delete_batch_permanently(db, batch)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"message": "Batch deleted permanently"}
+
+
 @router.delete("/{batch_id}", response_model=BatchResponse, dependencies=[Depends(BatchesWrite)])
 def deactivate_batch(
     batch_id: int,

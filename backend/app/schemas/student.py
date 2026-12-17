@@ -23,6 +23,9 @@ class StudentCreate(BaseModel):
     qualification: str | None = Field(default=None, max_length=255)
     skill_level: str | None = Field(default=None, max_length=50)
     photo_url: str | None = Field(default=None, max_length=500)
+    # Optional: enroll the student into an active batch during creation.
+    batch_id: int | None = None
+    admission_date: date | None = None
 
 
 class StudentUpdate(BaseModel):

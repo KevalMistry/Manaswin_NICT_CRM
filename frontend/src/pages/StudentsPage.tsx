@@ -55,19 +55,22 @@ type StudentForm = {
   address: string
   qualification: string
   skill_level: string
+  batch_id: string
+  admission_date: string
 }
 
 const emptyForm: StudentForm = {
   full_name: '', branch_id: '', batch_time: '', course_name: '', registration_number: '',
   form_number: '', date_of_joining: '', email: '', phone: '', date_of_birth: '', gender: '',
   aadhaar_number: '', pan_number: '', parent_name: '', parent_phone: '', address: '',
-  qualification: '', skill_level: '',
+  qualification: '', skill_level: '', batch_id: '', admission_date: '',
 }
 
 function StudentsPage() {
   const [students, setStudents] = useState<Student[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
   const [courses, setCourses] = useState<Course[]>([])
+  const [batches, setBatches] = useState<{id:number;name:string;code:string;branch_id:number;is_active:boolean}[]>([])
   const [form, setForm] = useState<StudentForm>(emptyForm)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [isFormOpen, setIsFormOpen] = useState(false)
@@ -75,6 +78,7 @@ function StudentsPage() {
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
+  const [sort, setSort] = useState('name_asc')
   const [documentsStudent, setDocumentsStudent] = useState<StudentSummary | null>(null)
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [accountStudent, setAccountStudent] = useState<Student | null>(null)
@@ -95,18 +99,19 @@ function StudentsPage() {
     setIsLoading(true)
     setError('')
     try {
-      const { data } = await api.get<Student[]>('/api/students', { params: { include_inactive: true, search: search || undefined } })
+      const { data } = await api.get<Student[]>('/api/students', { params: { include_inactive: true, search: search || undefined, sort } })
       setStudents(data)
     } catch {
       setError('Could not load students. Check that the API is running and your account has access.')
     } finally {
       setIsLoading(false)
     }
-  }, [search])
+  }, [search, sort])
 
   useEffect(() => {
     void api.get<Branch[]>('/api/branches').then(({ data }) => setBranches(data)).catch(() => setError('Could not load branches.'))
     void api.get<Course[]>('/api/courses', { params: { limit: 100 } }).then(({ data }) => setCourses(data)).catch(() => setError('Could not load courses.'))
+    void api.get<{id:number;name:string;code:string;branch_id:number;is_active:boolean}[]>('/api/batches', { params: { include_inactive: false } }).then(({ data }) => setBatches(data)).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -116,7 +121,7 @@ function StudentsPage() {
 
   function openCreate() {
     setEditingId(null)
-    setForm({ ...emptyForm, branch_id: branches[0] ? String(branches[0].id) : '' })
+    setForm({ ...emptyForm, branch_id: branches[0] ? String(branches[0].id) : '', admission_date: new Date().toISOString().slice(0, 10) })
     setError('')
     setPhotoFile(null)
     setIsFormOpen(true)
@@ -143,6 +148,8 @@ function StudentsPage() {
       address: student.address ?? '',
       qualification: student.qualification ?? '',
       skill_level: student.skill_level ?? '',
+      batch_id: '',
+      admission_date: '',
     })
     setError('')
     setPhotoFile(null)
@@ -157,7 +164,7 @@ function StudentsPage() {
     event.preventDefault()
     setIsSaving(true)
     setError('')
-    const payload = {
+    const payload: Record<string, unknown> = {
       full_name: form.full_name,
       branch_id: Number(form.branch_id),
       batch_time: form.batch_time || null,
@@ -176,6 +183,10 @@ function StudentsPage() {
       address: form.address || null,
       qualification: form.qualification || null,
       skill_level: form.skill_level || null,
+    }
+    if (!editingId && form.batch_id) {
+      payload.batch_id = Number(form.batch_id)
+      payload.admission_date = form.admission_date || null
     }
     try {
       const { data: savedStudent } = editingId
@@ -204,6 +215,16 @@ function StudentsPage() {
       await loadStudents()
     } catch (requestError) {
       setError(apiErrorMessage(requestError, 'Unable to deactivate this student.'))
+    }
+  }
+
+  async function deleteStudent(student: Student) {
+    if (!window.confirm(`Permanently delete ${student.full_name} (${student.student_code})? This will delete related enrollments, fees, attendance, certificates and other linked records.`)) return
+    try {
+      await api.delete(`/api/students/${student.id}/permanent`)
+      await loadStudents()
+    } catch (requestError) {
+      setError(apiErrorMessage(requestError, 'Unable to delete this student.'))
     }
   }
 
@@ -248,7 +269,15 @@ function StudentsPage() {
       </div>
       {error && <div className="inline-error">{error}</div>}
       <section className="module-toolbar">
-        <div className="search-box"><span>⌕</span><input aria-label="Search students" placeholder="Search by student name…" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+        <div className="search-box"><span>⌕</span><input aria-label="Search students" placeholder="Search by name, student ID, roll no., phone…" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+        <label className="sort-control" htmlFor="student-sort">Sort by student ID
+          <select id="student-sort" value={sort} onChange={(event) => setSort(event.target.value)}>
+            <option value="name_asc">Name (A–Z)</option>
+            <option value="name_desc">Name (Z–A)</option>
+            <option value="oldest">Student ID — oldest first</option>
+            <option value="newest">Student ID — newest first</option>
+          </select>
+        </label>
         <span className="result-count">{students.length} {students.length === 1 ? 'student' : 'students'}</span>
       </section>
       <section className="data-panel">
@@ -256,7 +285,7 @@ function StudentsPage() {
           <div className="table-state"><div className="empty-icon">♙</div><strong>{search ? 'No matching students' : 'No students yet'}</strong><p>{search ? 'Try a different search term.' : canManageStudents ? 'Add your first student to begin.' : 'No student records are available for your access.'}</p>{!search && canManageStudents && <button className="primary-button" onClick={openCreate} type="button">Add your first student</button>}</div>
         ) : (
           <div className="table-wrap"><table><thead><tr><th>Student</th><th>Student ID</th><th>Branch</th><th>Contact</th><th>Status</th><th /></tr></thead><tbody>
-            {students.map((student) => <tr key={student.id}><td><div className="branch-name">{student.photo_url ? <AuthImage className="branch-avatar student-list-photo" path={student.photo_url} alt="" /> : <span className="branch-avatar">{student.full_name.slice(0, 1).toUpperCase()}</span>}<span><strong>{student.full_name}</strong><small>{student.qualification || 'Qualification not added'}</small></span></div></td><td><span className="code-pill">{student.student_code}</span>{student.roll_number && <small className="roll-number">{student.roll_number}</small>}</td><td>{branchName(student.branch_id)}</td><td><span className="contact-cell">{student.email || student.phone || '—'}</span></td><td><span className={student.is_active ? 'status-pill active-status' : 'status-pill inactive-status'}><i />{student.is_active ? 'Active' : 'Inactive'}</span></td><td>{canManageStudents && <div className="row-actions"><button onClick={() => setDocumentsStudent({ id: student.id, full_name: student.full_name, student_code: student.student_code, photo_url: student.photo_url })} type="button">Documents</button><button onClick={() => openEdit(student)} type="button">Edit</button>{canDeactivateStudents && student.is_active && !student.user_id && <button onClick={() => openCreateAccountModal(student)} type="button">Create login</button>}{canDeactivateStudents && student.is_active && <button className="danger-action" onClick={() => void deactivate(student)} type="button">Deactivate</button>}</div>}</td></tr>)}
+            {students.map((student) => <tr key={student.id}><td><div className="branch-name">{student.photo_url ? <AuthImage className="branch-avatar student-list-photo" path={student.photo_url} alt="" /> : <span className="branch-avatar">{student.full_name.slice(0, 1).toUpperCase()}</span>}<span><strong>{student.full_name}</strong><small>{student.qualification || 'Qualification not added'}</small></span></div></td><td><span className="code-pill">{student.student_code}</span>{student.roll_number && <small className="roll-number">{student.roll_number}</small>}</td><td>{branchName(student.branch_id)}</td><td><span className="contact-cell">{student.email || student.phone || '—'}</span></td><td><span className={student.is_active ? 'status-pill active-status' : 'status-pill inactive-status'}><i />{student.is_active ? 'Active' : 'Inactive'}</span></td><td>{canManageStudents && <div className="row-actions"><button onClick={() => setDocumentsStudent({ id: student.id, full_name: student.full_name, student_code: student.student_code, photo_url: student.photo_url })} type="button">Documents</button><button onClick={() => openEdit(student)} type="button">Edit</button>{canDeactivateStudents && student.is_active && !student.user_id && <button onClick={() => openCreateAccountModal(student)} type="button">Create login</button>}{canDeactivateStudents && student.is_active && <button className="danger-action" onClick={() => void deactivate(student)} type="button">Deactivate</button>}{canDeactivateStudents && <button className="danger-action" onClick={() => void deleteStudent(student)} type="button">Delete</button>}</div>}</td></tr>)}
           </tbody></table></div>
         )}
       </section>
@@ -282,6 +311,11 @@ function StudentsPage() {
 <div className="field full-field"><label htmlFor="student-address">Address</label><textarea id="student-address" value={form.address} onChange={(event) => updateField('address', event.target.value)} placeholder="Residential address" rows={2} /></div>
 <div className="field"><label htmlFor="student-qualification">Qualification</label><input id="student-qualification" value={form.qualification} onChange={(event) => updateField('qualification', event.target.value)} placeholder="e.g. 12th pass" /></div>
 <div className="field"><label htmlFor="student-skill">Skill level</label><select id="student-skill" value={form.skill_level} onChange={(event) => updateField('skill_level', event.target.value)}><option value="">Select level</option><option value="Beginner">Beginner</option><option value="Intermediate">Intermediate</option><option value="Advanced">Advanced</option></select></div>
+{!editingId && (<>
+<div className="field full-field"><hr style={{border:'none',borderTop:'1px solid #e5e7eb',margin:'0.25rem 0'}} /><span className="eyebrow">ENROLL IN BATCH (OPTIONAL)</span><p className="field-hint">Enroll this student now so you don&apos;t need to visit the Enrollments tab.</p></div>
+<div className="field"><label htmlFor="student-batch">Active batch</label><select id="student-batch" value={form.batch_id} onChange={(event) => updateField('batch_id', event.target.value)}><option value="">No enrollment now</option>{batches.filter((batch) => batch.is_active && (!form.branch_id || batch.branch_id === Number(form.branch_id))).map((batch) => <option key={batch.id} value={batch.id}>{batch.name} ({batch.code})</option>)}</select></div>
+<div className="field"><label htmlFor="student-admission-date">Admission date</label><input id="student-admission-date" type="date" value={form.admission_date} onChange={(event) => updateField('admission_date', event.target.value)} disabled={!form.batch_id} /></div>
+</>)}
 </div><div className="modal-actions"><button className="secondary-button" onClick={() => setIsFormOpen(false)} type="button">Cancel</button><button className="primary-button" disabled={isSaving} type="submit">{isSaving ? 'Saving…' : editingId ? 'Save changes' : 'Create student'}</button></div></form>
       </div></div>}
       {documentsStudent && (

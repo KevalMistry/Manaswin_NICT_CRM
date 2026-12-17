@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import api from '../services/api'
 import { apiErrorMessage } from '../utils/apiErrors'
+import { getStoredUser } from '../utils/auth'
 import { todayInputValue } from '../utils/date'
 import { buildFeePlanRows } from '../utils/fees'
 
@@ -33,10 +34,24 @@ type Overview = {
   admission_date: string
   course_name: string
   course_fee: number | string | null
+  course_registration_fee?: number | string
+  course_exam_fee?: number | string
+  course_application_fee?: number | string
+  course_total_fee?: number | string
   fee_plan: FeePlan | null
   installments: Installment[]
   total_paid: number | string
   balance: number | string
+}
+
+type Payment = {
+  id: number
+  receipt_number: string
+  installment_id: number
+  amount: number | string
+  payment_method: string
+  payment_date: string
+  reference: string | null
 }
 
 type Receipt = {
@@ -147,7 +162,10 @@ function FeesPage() {
   const [receiptEmailMessage, setReceiptEmailMessage] = useState('')
   const [whatsappingReceipt, setWhatsappingReceipt] = useState(false)
   const [receiptWhatsAppMessage, setReceiptWhatsAppMessage] = useState('')
+  const [planPayments, setPlanPayments] = useState<Payment[]>([])
   const [saving, setSaving] = useState(false)
+  const currentUser = getStoredUser()
+  const canDeleteFees = ['Super Admin', 'Branch Admin'].includes(currentUser?.role_name ?? '')
 
   const [remindersOpen, setRemindersOpen] = useState(false)
   const [reminders, setReminders] = useState<FeeReminderRow[]>([])
@@ -187,11 +205,31 @@ function FeesPage() {
     [netAmount, installmentCount, planForm.firstDueDate],
   )
 
+
+  async function deletePlan(item: Overview) {
+    if (!window.confirm(`Permanently delete fee plan for ${item.student_name}? This will delete installments, payments and payment claims for this plan.`)) return
+    try {
+      await api.delete(`/api/fees/plans/${item.enrollment_id}`)
+      if (selected?.enrollment_id === item.enrollment_id) setSelected(null)
+      await load()
+    } catch (requestError) {
+      setError(apiErrorMessage(requestError, 'Unable to delete this fee plan.'))
+    }
+  }
   function openPlan(item: Overview) {
-    const courseFee = Number(item.course_fee ?? 0)
+    // Include every configured course fee component — course tuition,
+    // registration fee, exam fee and application fee.
+    const total = Number(
+      item.course_total_fee ?? (
+        Number(item.course_fee ?? 0) +
+        Number(item.course_registration_fee ?? 0) +
+        Number(item.course_exam_fee ?? 0) +
+        Number(item.course_application_fee ?? 0)
+      ),
+    )
     setSelected(item)
     setPlanForm({
-      total: courseFee > 0 ? String(courseFee) : '',
+      total: total > 0 ? String(roundMoney(total)) : '',
       discount: '0',
       scholarship: '0',
       firstDueDate: todayInputValue(),
@@ -202,11 +240,36 @@ function FeesPage() {
     setMessage('')
   }
 
+  async function loadPlanPayments(enrollmentId: number) {
+    try {
+      const { data } = await api.get<Payment[]>(`/api/fees/plans/${enrollmentId}/payments`)
+      setPlanPayments(data)
+    } catch {
+      setPlanPayments([])
+    }
+  }
+
+  async function openReceiptForPayment(paymentId: number) {
+    try {
+      const { data } = await api.get<Receipt>(`/api/fees/payments/${paymentId}/receipt`)
+      setReceipt(data)
+      setReceiptPaymentId(paymentId)
+      setReceiptEmailMessage('')
+      setReceiptWhatsAppMessage('')
+    } catch (requestError) {
+      setError(apiErrorMessage(requestError, 'Unable to load this receipt.'))
+    }
+  }
+
   function openPayment(item: Overview) {
     const installment = item.installments.find((value) => Number(value.remaining_amount) > 0)
     setSelected(item)
+    setReceipt(null)
+    setReceiptEmailMessage('')
+    setReceiptWhatsAppMessage('')
+    setPlanPayments([])
     setPaymentForm({
-      installmentId: String(installment?.id ?? ''),
+      installmentId: String(installment?.id ?? item.installments[0]?.id ?? ''),
       amount: String(installment ? Number(installment.remaining_amount) : ''),
       method: 'cash',
       date: todayInputValue(),
@@ -214,6 +277,7 @@ function FeesPage() {
     })
     setError('')
     setMessage('')
+    void loadPlanPayments(item.enrollment_id)
   }
 
   function updatePlan(changes: Partial<PlanDraft>) {
@@ -320,6 +384,20 @@ function FeesPage() {
     }
   }
 
+
+  async function deletePayment() {
+    if (!receiptPaymentId) return
+    if (!window.confirm('Permanently delete this payment record? The installment balance will be recalculated.')) return
+    try {
+      await api.delete(`/api/fees/payments/${receiptPaymentId}`)
+      setReceipt(null)
+      setReceiptPaymentId(null)
+      setSelected(null)
+      await load()
+    } catch (requestError) {
+      setError(apiErrorMessage(requestError, 'Unable to delete this payment.'))
+    }
+  }
   async function emailReceipt() {
     if (!receiptPaymentId) {
       setReceiptEmailMessage('Reopen the receipt before emailing it.')
@@ -589,17 +667,18 @@ function FeesPage() {
                               Create plan
                             </button>
                           ) : (
-                            <button
-                              onClick={() => openPayment(item)}
-                              disabled={
-                                !item.installments.some(
-                                  (value) => Number(value.remaining_amount) > 0,
-                                )
-                              }
-                              type="button"
-                            >
-                              Record payment
-                            </button>
+                            <>
+                              <button onClick={() => openPayment(item)} type="button">
+                                {item.installments.some((value) => Number(value.remaining_amount) > 0)
+                                  ? 'Record payment'
+                                  : 'View payments'}
+                              </button>
+                              {canDeleteFees && (
+                                <button className="danger-action" onClick={() => void deletePlan(item)} type="button">
+                                  Delete plan
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       </td>
@@ -728,9 +807,48 @@ function FeesPage() {
                     placeholder="Receipt number (optional)"
                   />
                 </div>
-                <button className="primary-button" disabled={saving} type="submit">
+                <button className="primary-button" disabled={saving || !selected.installments.some((value) => Number(value.remaining_amount) > 0)} type="submit">
                   {saving ? 'Saving…' : 'Record payment'}
                 </button>
+                {planPayments.length > 0 && (
+                  <div style={{ marginTop: 16 }}>
+                    <h3 style={{ marginBottom: 8 }}>Recorded payments</h3>
+                    <div className="table-wrap">
+                      <table>
+                        <thead><tr><th>Receipt</th><th>Date</th><th>Amount</th><th>Method</th><th /></tr></thead>
+                        <tbody>
+                          {planPayments.map((p) => (
+                            <tr key={p.id}>
+                              <td>{p.receipt_number}</td>
+                              <td>{displayDate(p.payment_date)}</td>
+                              <td>{formatMoney(p.amount)}</td>
+                              <td>{p.payment_method}</td>
+                              <td>
+                                <div className="row-actions">
+                                  <button type="button" onClick={() => void openReceiptForPayment(p.id)}>Receipt</button>
+                                  {canDeleteFees && <button type="button" className="danger-action" onClick={async () => {
+                                    if (!window.confirm(`Delete payment ${p.receipt_number}? Installment balance will be recalculated.`)) return
+                                    try {
+                                      await api.delete(`/api/fees/payments/${p.id}`)
+                                      await load()
+                                      // refresh selected/planPayments
+                                      const res = await api.get('/api/fees/overview')
+                                      const updated = (res.data as Overview[]).find((o) => o.enrollment_id === selected.enrollment_id) || null
+                                      setSelected(updated)
+                                      if (updated) await loadPlanPayments(updated.enrollment_id)
+                                    } catch (requestError) {
+                                      setError(apiErrorMessage(requestError, 'Unable to delete this payment.'))
+                                    }
+                                  }}>Delete</button>}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </form>
             ) : (
               <form onSubmit={createPlan} className="settings-form">
@@ -740,12 +858,28 @@ function FeesPage() {
                     <strong>{selected.course_name}</strong>
                   </div>
                   <div>
-                    <span>Course fee</span>
+                    <span>Course fee (tuition)</span>
                     <strong>
                       {Number(selected.course_fee ?? 0) > 0
                         ? formatMoney(selected.course_fee)
                         : 'Not set'}
                     </strong>
+                  </div>
+                  <div>
+                    <span>Registration fee</span>
+                    <strong>{formatMoney(selected.course_registration_fee ?? 0)}</strong>
+                  </div>
+                  <div>
+                    <span>Exam fee</span>
+                    <strong>{formatMoney(selected.course_exam_fee ?? 0)}</strong>
+                  </div>
+                  <div>
+                    <span>Application fee</span>
+                    <strong>{formatMoney(selected.course_application_fee ?? 0)}</strong>
+                  </div>
+                  <div>
+                    <span>Total from course</span>
+                    <strong>{formatMoney(selected.course_total_fee ?? (Number(selected.course_fee ?? 0) + Number(selected.course_registration_fee ?? 0) + Number(selected.course_exam_fee ?? 0) + Number(selected.course_application_fee ?? 0)))}</strong>
                   </div>
                   <div>
                     <span>Admission date</span>
@@ -755,7 +889,7 @@ function FeesPage() {
 
                 <div className="form-grid">
                   <div className="field">
-                    <label htmlFor="plan-total">Total course fee</label>
+                    <label htmlFor="plan-total">Total fee (incl. registration &amp; exam)</label>
                     <input
                       id="plan-total"
                       type="number"
@@ -766,7 +900,7 @@ function FeesPage() {
                       required
                     />
                     <small className="field-hint">
-                      Pre-filled from the course. Adjust it for a negotiated fee.
+                      Pre-filled with the course fee, registration fee, exam fee and application fee. Adjust for a negotiated fee.
                     </small>
                   </div>
                   <div className="field">
@@ -1107,6 +1241,11 @@ function FeesPage() {
               <button className="secondary-button" onClick={() => window.print()} type="button">
                 Print receipt
               </button>
+              {canDeleteFees && receiptPaymentId && (
+                <button className="danger-action" onClick={() => void deletePayment()} type="button">
+                  Delete payment
+                </button>
+              )}
               <button
                 className="secondary-button"
                 disabled={emailingReceipt || !receiptPaymentId}

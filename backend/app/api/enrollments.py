@@ -1,5 +1,4 @@
 from datetime import datetime
-from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
@@ -70,8 +69,14 @@ def create_enrollment(
     ) or 0
     if enrolled_count >= batch.capacity:
         raise HTTPException(status_code=409, detail="Batch capacity has been reached")
+    from app.services.enrollment_codes import generate_enrollment_code
+
+    try:
+        enrollment_code = generate_enrollment_code(db)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
     enrollment = Enrollment(
-        enrollment_code=f"ENR-{datetime.now().year}-{uuid4().hex[:8].upper()}",
+        enrollment_code=enrollment_code,
         **payload.model_dump(),
     )
     db.add(enrollment)
@@ -108,6 +113,29 @@ def list_enrollments(
     if not include_cancelled:
         query = query.where(Enrollment.status != "cancelled")
     return list(db.scalars(query.order_by(Enrollment.created_at.desc())).all())
+
+
+@router.delete("/{enrollment_id}/permanent", dependencies=[Depends(EnrollmentsWrite)])
+def delete_enrollment_permanently_endpoint(
+    enrollment_id: int,
+    db: DatabaseSession,
+    current_user: User = Depends(require_roles("Super Admin", "Branch Admin")),
+) -> dict[str, str]:
+    from app.services.deletes import delete_enrollment_records
+
+    enrollment = db.get(Enrollment, enrollment_id)
+    if enrollment is None:
+        raise HTTPException(status_code=404, detail="Enrollment not found")
+    batch = db.get(Batch, enrollment.batch_id)
+    if batch is not None:
+        branch_allowed(current_user, batch.branch_id)
+    try:
+        delete_enrollment_records(db, [enrollment_id])
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"message": "Enrollment deleted permanently"}
 
 
 @router.patch("/{enrollment_id}", response_model=EnrollmentResponse, dependencies=[Depends(EnrollmentsWrite)])

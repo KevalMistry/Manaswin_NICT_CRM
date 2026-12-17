@@ -24,10 +24,10 @@ export function validateExternalFormUrl(
   if (!['http:', 'https:'].includes(parsed.protocol)) {
     return 'Use a full https link to the published form.'
   }
-  const host = parsed.hostname.toLowerCase()
-  const detected = host === 'docs.google.com'
+  const host = parsed.hostname.toLowerCase().trim()
+  const detected = (host === 'docs.google.com' || host === 'www.docs.google.com' || host.endsWith('.docs.google.com') || host === 'forms.gle' || host.endsWith('.forms.gle'))
     ? 'google'
-    : host === 'forms.office.com'
+    : (host === 'forms.office.com' || host === 'www.forms.office.com' || host.endsWith('.forms.office.com') || host === 'forms.cloud.microsoft' || (host.endsWith('.office.com') && host.includes('forms')))
       ? 'microsoft'
       : null
   if (!detected) {
@@ -36,11 +36,18 @@ export function validateExternalFormUrl(
   if (provider && provider !== detected) {
     return 'The form link does not match the selected provider.'
   }
-  if (detected === 'google' && !parsed.pathname.toLowerCase().includes('/forms/')) {
-    return 'Enter a published Google Forms link.'
+  const path = parsed.pathname.toLowerCase()
+  if (detected === 'google') {
+    const isShort = host === 'forms.gle' || host.endsWith('.forms.gle')
+    if (!isShort && !path.includes('/forms/')) {
+      return 'Enter a valid Google Forms link (for example the published /viewform link).'
+    }
+    if (isShort && !parsed.pathname.replace(/^\/+|\/+$/g, '')) {
+      return 'Enter a valid Google Forms short link.'
+    }
   }
   if (detected === 'microsoft' && !parsed.pathname.replace(/^\/+|\/+$/g, '')) {
-    return 'Enter a published Microsoft Forms link.'
+    return 'Enter a valid Microsoft Forms link.'
   }
   return null
 }

@@ -12,6 +12,19 @@ class ExternalFormLinkTests(unittest.TestCase):
         )
         self.assertEqual(detect_provider(url), "google")
 
+    def test_google_forms_common_variants_are_accepted(self) -> None:
+        cases = [
+            "https://docs.google.com/forms/d/e/ABC123/viewform?usp=sf_link",
+            "https://www.docs.google.com/forms/d/e/ABC123/viewform",
+            "https://forms.gle/AbCdEf123",
+            "https://docs.google.com/forms/d/ABC123/edit",
+        ]
+        for url in cases:
+            with self.subTest(url=url):
+                normalized, provider = normalize_form_link(url)
+                self.assertEqual(provider, "google")
+                self.assertEqual(normalized, url)
+
     def test_microsoft_forms_link_is_accepted(self) -> None:
         url = "https://forms.office.com/r/AbCdEf"
         self.assertEqual(normalize_form_link(url, "microsoft"), (url, "microsoft"))

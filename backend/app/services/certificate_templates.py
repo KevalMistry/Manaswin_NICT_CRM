@@ -35,6 +35,11 @@ ALLOWED_PLACEHOLDERS: Final[frozenset[str]] = frozenset(
         "accent_color",
     }
 )
+
+# Certificate/marksheet colors are fixed in code (not user-configurable).
+CERTIFICATE_PRIMARY_COLOR = "#172a43"
+CERTIFICATE_ACCENT_COLOR = "#c19a3d"
+
 PLACEHOLDER_PATTERN = re.compile(r"\{\{\s*([a-z][a-z0-9_]*)\s*\}\}")
 DANGEROUS_CSS_PATTERN = re.compile(
     r"(?:url\s*\(|@import|expression\s*\(|javascript\s*:|-moz-binding)",

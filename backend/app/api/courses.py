@@ -84,6 +84,26 @@ def update_course(
     return course
 
 
+@router.delete("/{course_id}/permanent", dependencies=[Depends(CoursesWrite)])
+def delete_course_permanently_endpoint(
+    course_id: int,
+    db: DatabaseSession,
+    _: object = Depends(require_roles("Super Admin", "Branch Admin")),
+) -> dict[str, str]:
+    from app.services.deletes import delete_course_permanently
+
+    course = db.get(Course, course_id)
+    if course is None:
+        raise HTTPException(status_code=404, detail="Course not found")
+    try:
+        delete_course_permanently(db, course)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"message": "Course deleted permanently"}
+
+
 @router.delete("/{course_id}", response_model=CourseResponse, dependencies=[Depends(CoursesWrite)])
 def deactivate_course(
     course_id: int,

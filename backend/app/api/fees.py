@@ -142,6 +142,11 @@ def fee_overview(
             installments = [summarize_installment(installment) for installment in installment_rows]
             total_paid = sum((item["paid_amount"] for item in installments), Decimal("0"))
         total_fee = (plan.total_amount - plan.discount_amount - plan.scholarship_amount) if plan else Decimal("0.00")
+        course = enrollment.batch.course
+        course_fee = course.fee_amount or Decimal("0.00")
+        registration_fee = course.registration_fee or Decimal("0.00")
+        exam_fee = course.exam_fee or Decimal("0.00")
+        application_fee = course.application_fee or Decimal("0.00")
         result.append({
             "enrollment_id": enrollment.id,
             "student_id": enrollment.student_id,
@@ -149,8 +154,12 @@ def fee_overview(
             "enrollment_code": enrollment.enrollment_code,
             "batch_id": enrollment.batch_id,
             "admission_date": enrollment.admission_date,
-            "course_name": enrollment.batch.course.name,
-            "course_fee": enrollment.batch.course.fee_amount,
+            "course_name": course.name,
+            "course_fee": course.fee_amount,
+            "course_registration_fee": registration_fee,
+            "course_exam_fee": exam_fee,
+            "course_application_fee": application_fee,
+            "course_total_fee": course_fee + registration_fee + exam_fee + application_fee,
             "fee_plan": plan,
             "installments": installments,
             "total_paid": total_paid,
@@ -231,6 +240,67 @@ def get_fee_plan(
     if plan is None:
         raise HTTPException(status_code=404, detail="Fee plan not found")
     return plan
+
+@router.get("/plans/{enrollment_id}/payments", response_model=list[PaymentResponse], dependencies=[Depends(FeesAccess)])
+def list_plan_payments(
+    enrollment_id: int,
+    db: DatabaseSession,
+    current_user=Depends(AdminUser),
+) -> list[Payment]:
+    check_branch(db, enrollment_id, current_user)
+    plan = db.scalar(select(FeePlan).where(FeePlan.enrollment_id == enrollment_id))
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Fee plan not found")
+    payments = list(
+        db.scalars(
+            select(Payment)
+            .join(FeeInstallment, Payment.installment_id == FeeInstallment.id)
+            .where(FeeInstallment.fee_plan_id == plan.id)
+            .order_by(Payment.payment_date.desc(), Payment.id.desc())
+        ).all()
+    )
+    return payments
+
+
+@router.delete("/plans/{enrollment_id}", dependencies=[Depends(FeesAccess)])
+def delete_fee_plan_endpoint(
+    enrollment_id: int,
+    db: DatabaseSession,
+    current_user=Depends(require_roles("Super Admin", "Branch Admin")),
+) -> dict[str, str]:
+    from app.services.deletes import delete_fee_plan
+
+    check_branch(db, enrollment_id, current_user)
+    plan = db.scalar(select(FeePlan).where(FeePlan.enrollment_id == enrollment_id))
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Fee plan not found")
+    try:
+        delete_fee_plan(db, plan)
+        record_audit(db, current_user.id, "fee_plan_deleted", "fee_plan", plan.id, {"enrollment_id": enrollment_id})
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"message": "Fee plan deleted permanently"}
+
+
+@router.delete("/payments/{payment_id}", dependencies=[Depends(FeesAccess)])
+def delete_payment_endpoint(
+    payment_id: int,
+    db: DatabaseSession,
+    current_user=Depends(require_roles("Super Admin", "Branch Admin")),
+) -> dict[str, str]:
+    from app.services.deletes import delete_payment_record
+
+    payment = load_payment_for_user(db, payment_id, current_user)
+    try:
+        delete_payment_record(db, payment)
+        record_audit(db, current_user.id, "fee_payment_deleted", "payment", payment_id, {"payment_id": payment_id})
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"message": "Payment deleted permanently"}
 
 
 @router.post(

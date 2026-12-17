@@ -21,7 +21,8 @@ from app.services.certificate_templates import sanitize_template
 
 router = APIRouter(prefix="/api/branches", tags=["Branches"])
 AdminUser = require_roles("Super Admin", "Branch Admin", "Staff")
-DesignUser = require_roles("Super Admin", "Branch Admin", "Staff")
+# Certificate/marksheet format is controlled centrally by admins only.
+DesignUser = require_roles("Super Admin", "Branch Admin")
 SuperAdmin = require_roles("Super Admin")
 DirectoryReader = require_roles("Super Admin", "Branch Admin", "Faculty", "Staff", "Counsellor")
 BranchRead = require_module(

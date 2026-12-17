@@ -29,6 +29,7 @@ function EnrollmentsPage() {
 
   const currentUser = getStoredUser()
   const roleName = currentUser?.role_name ?? ''
+  const canDeleteEnrollments = ['Super Admin', 'Branch Admin'].includes(roleName)
   const canManageEnrollments =
     hasModuleAccess(currentUser, 'enrollments') &&
     ['Super Admin', 'Branch Admin', 'Staff', 'Counsellor'].includes(roleName)
@@ -90,6 +91,16 @@ function EnrollmentsPage() {
     }
   }
 
+
+  async function deleteEnrollment(enrollment: Enrollment) {
+    if (!window.confirm(`Permanently delete enrollment ${enrollment.enrollment_code}? This will delete related fees, attendance, exams, certificates and linked records.`)) return
+    try {
+      await api.delete(`/api/enrollments/${enrollment.id}/permanent`)
+      await loadData()
+    } catch (requestError) {
+      setError(apiErrorMessage(requestError, 'Unable to delete this enrollment.'))
+    }
+  }
   async function updateStatus(enrollment: Enrollment, status: 'completed' | 'cancelled') {
     if (!window.confirm(`Mark ${studentName(enrollment.student_id)} as ${status}?`)) return
     setError('')
@@ -164,7 +175,7 @@ function EnrollmentsPage() {
       </section>
       <section className="data-panel">
         {isLoading ? <div className="table-state">Loading enrollments…</div> : filtered.length === 0 ? <div className="table-state"><div className="empty-icon">↗</div><strong>{search || statusFilter !== 'all' ? 'No matching enrollments' : 'No enrollments yet'}</strong><p>{search || statusFilter !== 'all' ? 'Try another filter.' : canManageEnrollments ? 'Create an enrollment after adding students and batches.' : 'No enrollment records are available for your access.'}</p>{!search && statusFilter === 'all' && canManageEnrollments && <button className="primary-button" onClick={() => setIsFormOpen(true)} type="button">Create first enrollment</button>}</div> : (
-          <div className="table-wrap"><table><thead><tr><th>Student</th><th>Batch</th><th>Course</th><th>Admission date</th><th>Course ends</th><th>Enrollment ID</th><th>Status</th><th /></tr></thead><tbody>{filtered.map((enrollment) => <tr key={enrollment.id}><td><div className="branch-name"><span className="branch-avatar">{studentName(enrollment.student_id).slice(0, 1).toUpperCase()}</span><span><strong>{studentName(enrollment.student_id)}</strong><small>{studentCode(enrollment.student_id)}</small></span></div></td><td>{batchName(enrollment.batch_id)}<small className="muted-block">{branchName(batchOf(enrollment.batch_id)?.branch_id ?? 0)}</small></td><td>{courseName(enrollment.batch_id)}</td><td>{enrollment.admission_date}</td><td>{enrollment.course_end_date ? <span>{enrollment.course_end_date}<small className="muted-block">{enrollment.status === 'completed' ? 'Course finished' : enrollment.days_remaining !== null && enrollment.days_remaining <= 0 ? 'End date reached' : `${enrollment.days_remaining} days left`}</small></span> : '—'}</td><td><span className="code-pill">{enrollment.enrollment_code}</span></td><td><span className={`status-pill ${enrollment.status === 'active' ? 'active-status' : 'inactive-status'}`}><i />{enrollment.status}</span></td><td>{canManageEnrollments && enrollment.status === 'active' && <div className="row-actions"><button onClick={() => void updateStatus(enrollment, 'completed')} type="button">Complete</button><button className="danger-action" onClick={() => void updateStatus(enrollment, 'cancelled')} type="button">Cancel</button></div>}</td></tr>)}</tbody></table></div>
+          <div className="table-wrap"><table><thead><tr><th>Student</th><th>Batch</th><th>Course</th><th>Admission date</th><th>Course ends</th><th>Enrollment ID</th><th>Status</th><th /></tr></thead><tbody>{filtered.map((enrollment) => <tr key={enrollment.id}><td><div className="branch-name"><span className="branch-avatar">{studentName(enrollment.student_id).slice(0, 1).toUpperCase()}</span><span><strong>{studentName(enrollment.student_id)}</strong><small>{studentCode(enrollment.student_id)}</small></span></div></td><td>{batchName(enrollment.batch_id)}<small className="muted-block">{branchName(batchOf(enrollment.batch_id)?.branch_id ?? 0)}</small></td><td>{courseName(enrollment.batch_id)}</td><td>{enrollment.admission_date}</td><td>{enrollment.course_end_date ? <span>{enrollment.course_end_date}<small className="muted-block">{enrollment.status === 'completed' ? 'Course finished' : enrollment.days_remaining !== null && enrollment.days_remaining <= 0 ? 'End date reached' : `${enrollment.days_remaining} days left`}</small></span> : '—'}</td><td><span className="code-pill">{enrollment.enrollment_code}</span></td><td><span className={`status-pill ${enrollment.status === 'active' ? 'active-status' : 'inactive-status'}`}><i />{enrollment.status}</span></td><td><div className="row-actions">{canManageEnrollments && enrollment.status === 'active' && <><button onClick={() => void updateStatus(enrollment, 'completed')} type="button">Complete</button><button className="danger-action" onClick={() => void updateStatus(enrollment, 'cancelled')} type="button">Cancel</button></>}{canDeleteEnrollments && <button className="danger-action" onClick={() => void deleteEnrollment(enrollment)} type="button">Delete</button>}</div></td></tr>)}</tbody></table></div>
         )}
       </section>
       {isFormOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsFormOpen(false) }}><div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="enrollment-modal-title">

@@ -14,6 +14,7 @@ from app.api.dependencies import (
     require_roles,
 )
 from app.api.students import _generate_student_code
+from app.services.enrollment_codes import generate_enrollment_code
 from app.models.batch import Batch
 from app.models.branch import Branch
 from app.models.course import Course
@@ -308,7 +309,7 @@ def convert_enquiry(
         raise HTTPException(status_code=409, detail="Batch capacity has been reached")
 
     enrollment = Enrollment(
-        enrollment_code=f"ENR-{datetime.now().year}-{uuid4().hex[:8].upper()}",
+        enrollment_code=generate_enrollment_code(db),
         student_id=student.id,
         batch_id=batch.id,
         admission_date=payload.admission_date,

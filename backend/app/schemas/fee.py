@@ -50,6 +50,10 @@ class FeeOverviewResponse(BaseModel):
     admission_date: date
     course_name: str
     course_fee: Decimal | None
+    course_registration_fee: Decimal = Decimal("0.00")
+    course_exam_fee: Decimal = Decimal("0.00")
+    course_application_fee: Decimal = Decimal("0.00")
+    course_total_fee: Decimal = Decimal("0.00")
     fee_plan: FeePlanResponse | None
     installments: list[FeeInstallmentResponse]
     total_paid: Decimal

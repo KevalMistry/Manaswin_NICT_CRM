@@ -148,10 +148,6 @@ function serializeDesign(design: BranchDesign): string {
   ])
 }
 
-function normalizeHex(value: string): string | null {
-  const raw = value.trim().replace(/^#/, '')
-  return /^[0-9a-fA-F]{6}$/.test(raw) ? `#${raw.toLowerCase()}` : null
-}
 
 const defaultCertificateTemplate = `<div style="font-family: Georgia, serif; text-align: center; border: 8px double {{accent_color}}; padding: 42px; color: {{primary_color}};">
 <div style="font-size: 11px; letter-spacing: 3px; color: {{accent_color}};">{{branch_name}}</div>
@@ -175,6 +171,9 @@ const defaultMarksheetTemplate = `<div style="font-family: Arial, sans-serif; bo
   {{verification_qr}}
 </div>
 </div>`
+
+const CERTIFICATE_PRIMARY_COLOR = '#172a43'
+const CERTIFICATE_ACCENT_COLOR = '#c19a3d'
 
 const PLACEHOLDERS = [
   '{{student_name}}',
@@ -206,55 +205,6 @@ const PLACEHOLDERS = [
 const AUTO_ACTION_LABELS: Record<string, string> = {
   issued: 'Issued',
   skipped: 'Skipped',
-}
-
-function ColorControl({
-  label,
-  value,
-  onChange,
-}: {
-  label: string
-  value: string
-  onChange: (value: string) => void
-}) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const displayed = draft ?? value
-
-  function commit(raw: string) {
-    const next = normalizeHex(raw)
-    setDraft(null)
-    if (next) onChange(next)
-  }
-
-  return (
-    <div className="color-control">
-      <input
-        aria-label={`${label} colour picker`}
-        type="color"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      <div className="color-copy">
-        <strong>{label}</strong>
-        <input
-          aria-label={`${label} hex colour`}
-          className="color-hex"
-          value={displayed}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={(event) => commit(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              commit(displayed)
-              event.currentTarget.blur()
-            }
-          }}
-          maxLength={7}
-          spellCheck={false}
-        />
-      </div>
-    </div>
-  )
 }
 
 export function CertificateVerificationPage() {
@@ -776,7 +726,8 @@ function CertificatesPage() {
     batches.find((batch) => batch.id === id)?.name ?? `Batch #${id}`
   const currentUser = getStoredUser()
   const isSuperAdmin = currentUser?.role_name === 'Super Admin'
-  const canManageDesign = ['Super Admin', 'Branch Admin', 'Staff'].includes(
+  // Certificate/marksheet format is controlled by Super Admin / Branch Admin only.
+  const canManageDesign = ['Super Admin', 'Branch Admin'].includes(
     currentUser?.role_name ?? '',
   )
   const canAutoIssue = ['Super Admin', 'Branch Admin'].includes(
@@ -810,7 +761,8 @@ function CertificatesPage() {
             <div>
               <span className="eyebrow">DOCUMENT DESIGN</span>
               <h2>Certificate and marksheet format</h2>
-              <p className="muted">One shared format for every authorised role in the selected branch. Changes are saved centrally and appear for Super Admin, Branch Admin, and Staff.</p>
+              <p className="muted">One shared format for the selected branch.
+                  Changes are saved centrally and apply consistently across the CRM for Super Admin and Branch Admin.</p>
             </div>
             {designDirty && (
               <span className="designer-dirty" aria-live="polite">Unsaved changes</span>
@@ -887,19 +839,8 @@ function CertificatesPage() {
                   )}
                   <div className="designer-step"><span>1</span><div><strong>Document title</strong><small>This is shown at the top of the {designLabel.toLowerCase()}.</small></div></div>
                   <div className="field"><label htmlFor="design-title">{designLabel} title</label><input id="design-title" value={designTitle} onChange={(event) => updateDesign(designType === 'certificate' ? { certificate_title: event.target.value } : { marksheet_title: event.target.value })} placeholder={designType === 'certificate' ? 'CERTIFICATE' : 'STATEMENT OF MARKS'} maxLength={180} /></div>
-                  <div className="designer-step"><span>2</span><div><strong>Brand colours</strong><small>Pick colours that match your institute identity, or paste a hex value.</small></div></div>
-                  <div className="designer-colors">
-                    <ColorControl
-                      label="Primary"
-                      value={selectedDesign.certificate_primary_color}
-                      onChange={(value) => updateDesign({ certificate_primary_color: value })}
-                    />
-                    <ColorControl
-                      label="Accent"
-                      value={selectedDesign.certificate_accent_color}
-                      onChange={(value) => updateDesign({ certificate_accent_color: value })}
-                    />
-                  </div>
+                  <div className="designer-step"><span>2</span><div><strong>Brand colours</strong><small>Primary and accent colors are applied automatically from the system code for a consistent look.</small></div></div>
+                  <div className="inline-note">Colors are fixed in code: Primary <code>{CERTIFICATE_PRIMARY_COLOR}</code> · Accent <code>{CERTIFICATE_ACCENT_COLOR}</code></div>
                   <div className="designer-step"><span>3</span><div><strong>Advanced HTML template</strong><small>Use approved placeholders to control the document layout. Scripts and external resources are blocked.</small></div></div>
                   <div className="field">
                     <label htmlFor="design-template">{designLabel} HTML</label>

@@ -3,8 +3,9 @@ from __future__ import annotations
 from urllib.parse import urlparse
 
 PROVIDER_HOSTS: dict[str, frozenset[str]] = {
-    "google": frozenset({"docs.google.com"}),
-    "microsoft": frozenset({"forms.office.com"}),
+    # Accept common published-link hosts (including short links and www).
+    "google": frozenset({"docs.google.com", "www.docs.google.com", "forms.gle"}),
+    "microsoft": frozenset({"forms.office.com", "www.forms.office.com", "forms.cloud.microsoft"}),
 }
 PROVIDER_LABELS: dict[str, str] = {
     "google": "Google Forms",
@@ -18,10 +19,17 @@ def detect_provider(url: str) -> str | None:
         parsed = urlparse(url)
     except ValueError:
         return None
-    host = (parsed.hostname or "").lower()
+    host = (parsed.hostname or "").lower().strip()
     for provider, hosts in PROVIDER_HOSTS.items():
         if host in hosts:
             return provider
+    # Be tolerant of regional/alias subdomains for official hosts.
+    if host.endswith(".docs.google.com"):
+        return "google"
+    if host == "forms.gle" or host.endswith(".forms.gle"):
+        return "google"
+    if host.endswith(".forms.office.com") or host.endswith(".office.com") and "forms" in host:
+        return "microsoft"
     return None
 
 
@@ -52,10 +60,20 @@ def normalize_form_link(
     if provider and provider != detected:
         raise ValueError("The form link does not match the selected provider.")
 
-    if detected == "google" and "/forms/" not in parsed.path.lower():
-        raise ValueError("Enter a published Google Forms link.")
+    path = parsed.path.lower()
+    if detected == "google":
+        host = (parsed.hostname or "").lower().strip()
+        is_short = host == "forms.gle" or host.endswith(".forms.gle")
+        # Accept published responder links (/forms/d/e/.../viewform) and short forms.gle links.
+        # Also accept editor links that still point to a Google Form.
+        if not is_short and "/forms/" not in path:
+            raise ValueError(
+                "Enter a valid Google Forms link (for example the published /viewform link)."
+            )
+        if is_short and not parsed.path.strip("/"):
+            raise ValueError("Enter a valid Google Forms short link.")
     if detected == "microsoft" and not parsed.path.strip("/"):
-        raise ValueError("Enter a published Microsoft Forms link.")
+        raise ValueError("Enter a valid Microsoft Forms link.")
 
     return value, detected
 

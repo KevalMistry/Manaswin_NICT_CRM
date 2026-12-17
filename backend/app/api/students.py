@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from PIL import Image, UnidentifiedImageError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import (
@@ -121,15 +121,24 @@ def _check_branch_access(current_user: User, branch_id: int) -> None:
 
 
 def _generate_student_code(db: DatabaseSession) -> str:
-    year = datetime.now().year
-    for _ in range(5):
-        candidate = f"STU-{year}-{uuid4().hex[:8].upper()}"
-        if db.scalar(select(Student.id).where(Student.student_code == candidate)) is None:
-            return candidate
-    raise HTTPException(
-        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail="Could not generate a unique student ID",
-    )
+    from app.services.student_codes import generate_student_code
+
+    try:
+        return generate_student_code(db)
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+
+def _generate_enrollment_code(db: DatabaseSession) -> str:
+    from app.services.enrollment_codes import generate_enrollment_code
+
+    try:
+        return generate_enrollment_code(db)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
 
 
 @router.post(
@@ -148,12 +157,41 @@ def create_student(
         raise HTTPException(status_code=400, detail="Active branch does not exist")
     _check_branch_access(current_user, payload.branch_id)
 
+    batch: Batch | None = None
+    if payload.batch_id is not None:
+        if payload.admission_date is None:
+            raise HTTPException(status_code=400, detail="Admission date is required when enrolling in a batch")
+        batch = db.get(Batch, payload.batch_id)
+        if batch is None or not batch.is_active:
+            raise HTTPException(status_code=400, detail="Active batch does not exist")
+        if batch.branch_id != payload.branch_id:
+            raise HTTPException(status_code=400, detail="Selected batch must belong to the selected branch")
+        enrolled_count = db.scalar(
+            select(func.count(Enrollment.id)).where(
+                Enrollment.batch_id == batch.id, Enrollment.status == "active"
+            )
+        ) or 0
+        if enrolled_count >= batch.capacity:
+            raise HTTPException(status_code=409, detail="Batch capacity has been reached")
+
+    student_data = payload.model_dump(exclude={"batch_id", "admission_date"})
     student = Student(
         student_code=_generate_student_code(db),
-        **payload.model_dump(),
+        **student_data,
     )
     db.add(student)
     try:
+        db.flush()
+        if batch is not None:
+            db.add(
+                Enrollment(
+                    enrollment_code=_generate_enrollment_code(db),
+                    student_id=student.id,
+                    batch_id=batch.id,
+                    admission_date=payload.admission_date,
+                    status="active",
+                )
+            )
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -169,6 +207,7 @@ def list_students(
     branch_id: int | None = Query(default=None),
     include_inactive: bool = Query(default=False),
     search: str | None = Query(default=None, min_length=1, max_length=100),
+    sort: str = Query(default="name_asc", pattern="^(name_asc|name_desc|id_asc|id_desc|oldest|newest)$"),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
 ) -> list[Student]:
@@ -180,13 +219,29 @@ def list_students(
         )
     requested_branch = branch_id if branch_id is not None else scope
 
-    query = select(Student).order_by(Student.full_name).offset(offset).limit(limit)
+    order = {
+        "name_asc": (Student.full_name.asc(), Student.id.asc()),
+        "name_desc": (Student.full_name.desc(), Student.id.desc()),
+        # "Student ID" sort: newest/oldest by creation order (id is the series order source).
+        "id_asc": (Student.id.asc(),),
+        "id_desc": (Student.id.desc(),),
+        "oldest": (Student.created_at.asc(), Student.id.asc()),
+        "newest": (Student.created_at.desc(), Student.id.desc()),
+    }[sort]
+    query = select(Student).order_by(*order).offset(offset).limit(limit)
     if requested_branch is not None:
         query = query.where(Student.branch_id == requested_branch)
     if not include_inactive:
         query = query.where(Student.is_active.is_(True))
     if search:
-        query = query.where(Student.full_name.ilike(f"%{search}%"))
+        like = f"%{search}%"
+        query = query.where(
+            (Student.full_name.ilike(like))
+            | (Student.student_code.ilike(like))
+            | (Student.roll_number.ilike(like))
+            | (Student.phone.ilike(like))
+            | (Student.registration_number.ilike(like))
+        )
     return list(db.scalars(query).all())
 
 
@@ -291,6 +346,23 @@ def deactivate_student(
     db.commit()
     db.refresh(student)
     return student
+
+@router.delete("/{student_id}/permanent", dependencies=[Depends(StudentsWrite)])
+def delete_student_permanently_endpoint(
+    student_id: int,
+    db: DatabaseSession,
+    current_user: User = Depends(require_roles("Super Admin", "Branch Admin")),
+) -> dict[str, str]:
+    from app.services.deletes import delete_student_permanently
+
+    student = db.get(Student, student_id)
+    if student is None:
+        raise HTTPException(status_code=404, detail="Student not found")
+    _check_branch_access(current_user, student.branch_id)
+    delete_student_permanently(db, student)
+    record_audit(db, current_user.id, "student_deleted", "student", student_id, {"student_id": student_id})
+    db.commit()
+    return {"message": "Student deleted permanently"}
 
 
 def _get_scoped_student(db: DatabaseSession, student_id: int, current_user: User) -> Student:
